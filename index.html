@@ -854,7 +854,19 @@ function au() {
     COMP.attack.value = 0.003;
     COMP.release.value = 0.16;
     M = AC.createGain();
-    M.gain.value = mute ? 0 : 0.75;
+    M.gain.value = mute ? 0 : 0.78;
+    // Arena room early-reflection bus for punchier depth
+    const dly = AC.createDelay(0.2);
+    dly.delayTime.value = 0.038;
+    const dlyF = AC.createBiquadFilter();
+    dlyF.type = 'lowpass';
+    dlyF.frequency.value = 2100;
+    const dlyG = AC.createGain();
+    dlyG.gain.value = 0.16;
+    COMP.connect(dly);
+    dly.connect(dlyF);
+    dlyF.connect(dlyG);
+    dlyG.connect(M);
     COMP.connect(M);
     M.connect(AC.destination);
 
@@ -1231,7 +1243,7 @@ function mk(fo, ai, px, dir) {
   s.dk = shade(s.skin);
   return {
     n, s, ai, x: px, dir,
-    hp: s.hp, max: s.hp,
+    hp: s.hp, hpTrail: s.hp, max: s.hp,
     mv: null, at: 0, hit: 0, cd: 0,
     guard: 0, gst: 100, sta: 100,
     stun: 0, hurt: 0, hits: 0, landed: 0,
@@ -1681,6 +1693,8 @@ function ai(f, o, dt) {
 }
 
 function upd(f, o, dt) {
+  if (f.hpTrail === undefined) f.hpTrail = f.hp;
+  f.hpTrail += (f.hp - f.hpTrail) * Math.min(1, dt * 3.8);
   f.cd -= dt;
   f.hurt -= dt;
   f.stun -= dt;
@@ -1775,7 +1789,7 @@ function cap(ax, ay, bx, by, w1, w2, col, bulge) {
   const a = ang + Math.PI / 2;
   const c = Math.cos(a), s = Math.sin(a);
   const mx = (ax + bx) * 0.5, my = (ay + by) * 0.5;
-  const mw = (w1 + w2) * 0.5 * (bulge || 1.08);
+  const mw = (w1 + w2) * 0.5 * (bulge || 1.12);
   x.fillStyle = col;
   x.beginPath();
   x.moveTo(ax + c * w1, ay + s * w1);
@@ -1784,17 +1798,22 @@ function cap(ax, ay, bx, by, w1, w2, col, bulge) {
   x.quadraticCurveTo(mx - c * mw, my - s * mw, ax - c * w1, ay - s * w1);
   x.arc(ax, ay, w1, a - Math.PI, a - 2 * Math.PI, true);
   x.fill();
-  // Subtle muscular rim highlight & shadow edge
-  x.strokeStyle = 'rgba(255,255,255,0.14)';
-  x.lineWidth = 1.4;
-  x.beginPath();
-  x.moveTo(ax + c * (w1 * 0.72), ay + s * (w1 * 0.72));
-  x.quadraticCurveTo(mx + c * (mw * 0.72), my + s * (mw * 0.72), bx + c * (w2 * 0.72), by + s * (w2 * 0.72));
+  // Crisp anatomical outline
+  x.strokeStyle = 'rgba(14,7,5,0.44)';
+  x.lineWidth = 1.3;
   x.stroke();
-  x.strokeStyle = 'rgba(0,0,0,0.18)';
+  // Muscular specular highlight & underside shadow
+  x.strokeStyle = 'rgba(255,255,255,0.22)';
+  x.lineWidth = 1.8;
   x.beginPath();
-  x.moveTo(ax - c * (w1 * 0.78), ay - s * (w1 * 0.78));
-  x.quadraticCurveTo(mx - c * (mw * 0.78), my - s * (mw * 0.78), bx - c * (w2 * 0.78), by - s * (w2 * 0.78));
+  x.moveTo(ax + c * (w1 * 0.65), ay + s * (w1 * 0.65));
+  x.quadraticCurveTo(mx + c * (mw * 0.65), my + s * (mw * 0.65), bx + c * (w2 * 0.65), by + s * (w2 * 0.65));
+  x.stroke();
+  x.strokeStyle = 'rgba(0,0,0,0.22)';
+  x.lineWidth = 1.6;
+  x.beginPath();
+  x.moveTo(ax - c * (w1 * 0.74), ay - s * (w1 * 0.74));
+  x.quadraticCurveTo(mx - c * (mw * 0.74), my - s * (mw * 0.74), bx - c * (w2 * 0.74), by - s * (w2 * 0.74));
   x.stroke();
 }
 
@@ -2610,18 +2629,26 @@ function dF(f) {
   x.fillStyle = '#c1272d';
   x.fillRect(0, -93 + bob, 6 * bd, 5.5);
 
-  // Sculpted athletic torso (V-taper, traps, pecs, serratus, 6-pack)
+  // Sculpted athletic torso (V-taper, traps, pecs, serratus, 6-pack + 3D shading)
   const tb = tw * 0.5;
+  const breath = Math.sin(T * 4.5 + f.x * 0.04) * 1.1;
   x.save();
   x.translate(0, bob);
-  x.fillStyle = s.skin;
+  const tGrad = x.createLinearGradient(-16 * bd + tw, -152, 22 * bd + tw, -92);
+  tGrad.addColorStop(0, s.dk);
+  tGrad.addColorStop(0.45, s.skin);
+  tGrad.addColorStop(1, s.skin);
+  x.fillStyle = tGrad;
   x.beginPath();
   x.moveTo(-10.5 * bd, -90);
-  x.quadraticCurveTo(-16.5 * bd + tb, -118, -11.5 * bd + tw, -147);
-  x.quadraticCurveTo(4 + tw, -156, 19 * bd + tw, -147);
-  x.quadraticCurveTo(22 * bd + tb, -118, 12.5 * bd, -90);
+  x.quadraticCurveTo(-17.5 * bd + tb, -118, (-12.5 - breath * 0.4) * bd + tw, -147);
+  x.quadraticCurveTo(4 + tw, -157, (20 + breath * 0.6) * bd + tw, -147);
+  x.quadraticCurveTo(23 * bd + tb, -118, 12.5 * bd, -90);
   x.closePath();
   x.fill();
+  x.strokeStyle = 'rgba(14,7,5,0.42)';
+  x.lineWidth = 1.4;
+  x.stroke();
 
   x.save();
   x.clip();
@@ -2701,15 +2728,21 @@ function dF(f) {
   head(f, 6 + tw * 1.1, hy, -hu * 1.1 + (f.stun > 0 ? Math.sin(T * 8) * 0.15 : 0));
   if (rear) ra();
   limb(lx, sy, lh[0], lh[1], al, al, 'dn', aw, s.skin, f, 1);
-  if (an && p > 0.2 && p < 0.8) {
+  if (an && p > 0.16 && p < 0.84) {
     const t = an.h === 'f' ? lh : an.h ? rh : [28 + tw * 1.1, -176 + bob];
+    const fade = Math.sin((p - 0.16) / 0.68 * Math.PI);
     x.save();
-    x.globalAlpha = 0.6 * Math.sin((p - 0.2) / 0.6 * Math.PI);
-    x.strokeStyle = an.tc || '#fff';
-    x.lineWidth = an.th ? 7 : 4;
+    x.lineCap = 'round';
+    x.globalAlpha = 0.45 * fade;
+    x.strokeStyle = an.tc || '#ffd36b';
+    x.lineWidth = an.th ? 10 : 7;
     x.beginPath();
-    x.moveTo(t[0] - 52, t[1] + 14);
-    x.quadraticCurveTo(t[0] - 24, t[1] - 16, t[0] + 4, t[1]);
+    x.moveTo(t[0] - 62, t[1] + 16);
+    x.quadraticCurveTo(t[0] - 26, t[1] - 18, t[0] + 5, t[1]);
+    x.stroke();
+    x.globalAlpha = 0.78 * fade;
+    x.strokeStyle = '#fff';
+    x.lineWidth = an.th ? 4 : 2.5;
     x.stroke();
     x.restore();
   }
@@ -2730,44 +2763,97 @@ function dF(f) {
 }
 
 function bar(f, left) {
-  const w = 220, x0 = left ? 16 : W - 16 - w, pc = f.hp / f.max;
+  const w = 220, x0 = left ? 16 : W - 16 - w;
+  const pc = Math.max(0, f.hp / f.max);
+  const tr = Math.max(pc, (f.hpTrail !== undefined ? f.hpTrail : f.hp) / f.max);
   const B = (y, h, v, c) => {
-    x.fillStyle = '#000a';
+    x.fillStyle = 'rgba(0,0,0,0.72)';
     x.fillRect(x0, y, w, h);
     x.fillStyle = c;
     x.fillRect(left ? x0 : x0 + w * (1 - v), y, w * v, h);
   };
-  B(14, 16, pc, pc > 0.3 ? '#d8402a' : '#ff1c1c');
+  // Health background + delayed white/gold damage trail + gradient health fill
+  x.fillStyle = 'rgba(0,0,0,0.78)';
+  x.fillRect(x0, 14, w, 16);
+  if (tr > pc) {
+    x.fillStyle = 'rgba(255,211,107,0.78)';
+    x.fillRect(left ? x0 : x0 + w * (1 - tr), 14, w * tr, 16);
+  }
+  const hg = x.createLinearGradient(0, 14, 0, 30);
+  hg.addColorStop(0, pc > 0.3 ? '#ff5e3a' : '#ff3b3b');
+  hg.addColorStop(1, pc > 0.3 ? '#b82518' : '#b30000');
+  x.fillStyle = hg;
+  x.fillRect(left ? x0 : x0 + w * (1 - pc), 14, w * pc, 16);
+  // Gloss highlight on top edge of HP bar
+  x.fillStyle = 'rgba(255,255,255,0.18)';
+  x.fillRect(left ? x0 : x0 + w * (1 - pc), 14, w * pc, 4);
+
   B(34, 6, f.sta / 100, f.sta < 20 ? '#a87a1a' : '#e8c33a');
   B(43, 5, f.gst / 100, '#4aa3ff');
-  x.strokeStyle = '#fff8';
-  x.lineWidth = 1;
+  x.strokeStyle = 'rgba(255,255,255,0.65)';
+  x.lineWidth = 1.2;
   x.strokeRect(x0, 14, w, 16);
   x.fillStyle = f.ai && lvl === 3 ? '#ff7a5c' : '#fff';
   x.font = 'bold 12px system-ui';
   x.textAlign = left ? 'left' : 'right';
   x.fillText(f.n + (f.ai ? ' (' + LV[lvl].n + ' AI)' : mode === 2 ? (f.dir > 0 ? ' (P1)' : ' (P2)') : ' (YOU)'), left ? x0 : x0 + w, 63);
+  if (f.cmb >= 2) {
+    x.fillStyle = '#ffd36b';
+    x.font = '900 13px system-ui';
+    x.fillText(f.cmb + 'x COMBO!', left ? x0 : x0 + w, 80);
+  }
 }
 
 function scene() {
   const gr = x.createLinearGradient(0, 0, 0, GY);
-  gr.addColorStop(0, '#1d1417');
-  gr.addColorStop(1, '#3a2420');
+  gr.addColorStop(0, '#120b0e');
+  gr.addColorStop(0.65, '#2b1817');
+  gr.addColorStop(1, '#432520');
   x.fillStyle = gr;
   x.fillRect(0, 0, W, GY);
 
-  x.fillStyle = '#120c0e';
+  // Volumetric overhead arena spotlights
+  for (let i = 0; i < 3; i++) {
+    const sx = 120 + i * 160 + Math.sin(T * 0.9 + i * 2) * 26;
+    const sg = x.createRadialGradient(sx, 8, 8, sx, 220, 210);
+    sg.addColorStop(0, 'rgba(255,228,175,0.16)');
+    sg.addColorStop(1, 'rgba(255,228,175,0)');
+    x.fillStyle = sg;
+    x.beginPath();
+    x.moveTo(sx - 35, 0);
+    x.lineTo(sx + 35, 0);
+    x.lineTo(sx + 165, GY);
+    x.lineTo(sx - 165, GY);
+    x.closePath();
+    x.fill();
+  }
+
+  // Animated multi-row cheering crowd silhouettes
+  const hype = (P && E && (P.hurt > 0 || E.hurt > 0 || over)) ? 5.5 : 1.4;
+  x.fillStyle = '#180f12';
+  for (let i = 0; i < 32; i++) {
+    const y = 138 + Math.sin(i * 5) * 6 + Math.sin(T * 5 + i) * hype * 0.4;
+    x.beginPath();
+    x.arc(i * 18 + 8, y, 9, 0, 7);
+    x.fill();
+    x.fillRect(i * 18 - 1, y, 18, 42);
+  }
+  x.fillStyle = '#100a0c';
   for (let i = 0; i < 28; i++) {
-    const y = 150 + Math.sin(i * 7) * 8;
+    const y = 152 + Math.sin(i * 7) * 7 + Math.sin(T * 6 + i * 1.4) * hype;
     x.beginPath();
     x.arc(i * 21 + 10, y, 12, 0, 7);
     x.fill();
-    x.fillRect(i * 21 - 2, y, 24, 40);
+    x.fillRect(i * 21 - 2, y, 24, 48);
   }
 
-  x.fillStyle = '#5a3b2a';
+  // Detailed ring mat with lighting gradient & subtle planks
+  const mg = x.createLinearGradient(0, GY, 0, H);
+  mg.addColorStop(0, '#6a4632');
+  mg.addColorStop(1, '#3d2519');
+  x.fillStyle = mg;
   x.fillRect(0, GY, W, H - GY);
-  x.strokeStyle = '#4a2f22';
+  x.strokeStyle = 'rgba(0,0,0,0.22)';
   x.lineWidth = 2;
   for (let i = 1; i < 4; i++) {
     x.beginPath();
@@ -2776,17 +2862,29 @@ function scene() {
     x.stroke();
   }
 
-  x.strokeStyle = '#c1272d';
-  x.lineWidth = 4;
+  // Taut 3-tier ring ropes with specular highlight
   for (const y of [170, 215, 260]) {
+    x.strokeStyle = '#9e1b20';
+    x.lineWidth = 5;
     x.beginPath();
     x.moveTo(0, y);
     x.lineTo(W, y);
     x.stroke();
+    x.strokeStyle = 'rgba(255,140,140,0.35)';
+    x.lineWidth = 1.5;
+    x.beginPath();
+    x.moveTo(0, y - 1);
+    x.lineTo(W, y - 1);
+    x.stroke();
   }
-  x.fillStyle = '#ddd';
+  // Corner posts & colored turnbuckle pads
+  x.fillStyle = '#d4d4d8';
   x.fillRect(4, 150, 8, 150);
   x.fillRect(W - 12, 150, 8, 150);
+  x.fillStyle = '#c1272d';
+  x.fillRect(2, 162, 14, 108);
+  x.fillStyle = '#2a5db0';
+  x.fillRect(W - 16, 162, 14, 108);
 
   for (const s of st) {
     x.fillStyle = 'rgba(150,10,20,.7)';
